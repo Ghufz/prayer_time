@@ -2127,7 +2127,7 @@
         <div class="qibla-bearing" id="qibla-bearing">--</div>
         <span id="qibla-line">Location is needed to show Qibla direction.</span>
         <button id="qibla-compass-toggle" class="qibla-compass-toggle" type="button" aria-pressed="false">Use phone compass</button>
-        <span id="qibla-compass-status" class="qibla-compass-status" role="status">Tap Use phone compass. The gold arrow shows Qibla; turn your phone until it points toward the top edge.</span>
+        <span id="qibla-compass-status" class="qibla-compass-status" role="status">Tap Use phone compass. The gold arrow points to Qibla; follow the left/right guidance. Alignment is approximate within 8°.</span>
       </div>
       <div class="qibla-compass" aria-hidden="true">
         <div class="qibla-dial" id="qibla-dial">
@@ -3414,6 +3414,36 @@
       qiblaArrow.style.transform = `rotate(${qiblaBearing ?? 0}deg)`;
     }
 
+    function setQiblaCompassStatus(message) {
+      if (qiblaCompassStatus.textContent !== message) {
+        qiblaCompassStatus.textContent = message;
+      }
+    }
+
+    function getSignedAngleDifference(target, current) {
+      return ((target - current + 540) % 360) - 180;
+    }
+
+    function updateQiblaAlignmentStatus() {
+      if (!Number.isFinite(phoneHeading)) {
+        return;
+      }
+      if (!Number.isFinite(qiblaBearing)) {
+        setQiblaCompassStatus("Compass is active. Allow location access to check Qibla alignment.");
+        return;
+      }
+
+      const difference = getSignedAngleDifference(qiblaBearing, phoneHeading);
+      const tolerance = 8;
+      if (Math.abs(difference) <= tolerance) {
+        setQiblaCompassStatus(`Approximately aligned with Qibla (within ${tolerance}°). Keep the phone flat.`);
+        return;
+      }
+
+      const turnDirection = difference > 0 ? "right" : "left";
+      setQiblaCompassStatus(`Qibla is about ${Math.round(Math.abs(difference))}° to your ${turnDirection}. Turn slowly until the gold arrow points to the top edge.`);
+    }
+
     function handleDeviceOrientation(event) {
       let heading = null;
 
@@ -3431,9 +3461,12 @@
         return;
       }
 
-      phoneHeading = normalizeBearing(heading);
+      const nextHeading = normalizeBearing(heading);
+      phoneHeading = Number.isFinite(phoneHeading)
+        ? normalizeBearing(phoneHeading + getSignedAngleDifference(nextHeading, phoneHeading) * 0.25)
+        : nextHeading;
       updateQiblaCompassDisplay();
-      qiblaCompassStatus.textContent = "Qibla compass active · Turn your phone until the gold arrow points toward its top edge. Keep it flat.";
+      updateQiblaAlignmentStatus();
       if (qiblaCompassSignalTimer) {
         clearTimeout(qiblaCompassSignalTimer);
         qiblaCompassSignalTimer = null;
@@ -3525,6 +3558,7 @@
         qiblaBearingLine.textContent = "--";
         qiblaLine.textContent = "Allow location access to show Qibla direction.";
         updateQiblaCompassDisplay();
+        updateQiblaAlignmentStatus();
         return;
       }
 
@@ -3537,6 +3571,7 @@
         ? `Face ${roundedBearing}° from north toward the Kaaba. About ${Math.round(distanceKm).toLocaleString("en-IN")} km to Makkah.`
         : `Face ${roundedBearing}° from north toward the Kaaba.`;
       updateQiblaCompassDisplay();
+      updateQiblaAlignmentStatus();
     }
 
     function findUpcoming(payload) {
@@ -4142,6 +4177,7 @@
       qiblaLine.textContent = "Location is needed to show Qibla direction.";
       qiblaBearing = null;
       updateQiblaCompassDisplay();
+      updateQiblaAlignmentStatus();
       setSunMarker(0);
       nextLine.textContent = "Loading...";
       remainingLine.textContent = "";
@@ -4165,6 +4201,7 @@
       qiblaLine.textContent = "Location is needed to show Qibla direction.";
       qiblaBearing = null;
       updateQiblaCompassDisplay();
+      updateQiblaAlignmentStatus();
       setSunMarker(0);
       messageLine.textContent = error.message;
       messageLine.classList.add("error");
