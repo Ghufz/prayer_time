@@ -2127,7 +2127,7 @@
         <div class="qibla-bearing" id="qibla-bearing">--</div>
         <span id="qibla-line">Location is needed to show Qibla direction.</span>
         <button id="qibla-compass-toggle" class="qibla-compass-toggle" type="button" aria-pressed="false">Use phone compass</button>
-        <span id="qibla-compass-status" class="qibla-compass-status" role="status">Turn on the compass to make the dial follow your phone.</span>
+        <span id="qibla-compass-status" class="qibla-compass-status" role="status">Tap Use phone compass. The gold arrow shows Qibla; turn your phone until it points toward the top edge.</span>
       </div>
       <div class="qibla-compass" aria-hidden="true">
         <div class="qibla-dial" id="qibla-dial">
@@ -3433,7 +3433,7 @@
 
       phoneHeading = normalizeBearing(heading);
       updateQiblaCompassDisplay();
-      qiblaCompassStatus.textContent = "Compass on · Turn until the arrow points to the top of the screen.";
+      qiblaCompassStatus.textContent = "Qibla compass active · Turn your phone until the gold arrow points toward its top edge. Keep it flat.";
       if (qiblaCompassSignalTimer) {
         clearTimeout(qiblaCompassSignalTimer);
         qiblaCompassSignalTimer = null;
