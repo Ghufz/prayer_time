@@ -3440,6 +3440,40 @@
       }
     }
 
+    function startQiblaCompass() {
+      if (qiblaCompassEnabled) {
+        return;
+      }
+
+      phoneHeading = null;
+      qiblaCompassEnabled = true;
+      qiblaCompassToggle.textContent = "Turn off compass";
+      qiblaCompassToggle.setAttribute("aria-pressed", "true");
+      qiblaCompassStatus.textContent = "Waiting for compass signal… Keep the phone flat.";
+      window.addEventListener("deviceorientation", handleDeviceOrientation);
+      window.addEventListener("deviceorientationabsolute", handleDeviceOrientation);
+      qiblaCompassSignalTimer = setTimeout(() => {
+        if (qiblaCompassEnabled && !Number.isFinite(phoneHeading)) {
+          qiblaCompassStatus.textContent = "No compass signal. Check sensor permission and keep the phone flat.";
+        }
+        qiblaCompassSignalTimer = null;
+      }, 5000);
+    }
+
+    function autoEnableQiblaCompass() {
+      const OrientationEvent = window.DeviceOrientationEvent;
+      if (
+        !window.isSecureContext ||
+        !OrientationEvent ||
+        navigator.maxTouchPoints < 1 ||
+        typeof OrientationEvent.requestPermission === "function"
+      ) {
+        return;
+      }
+
+      startQiblaCompass();
+    }
+
     async function toggleQiblaCompass() {
       if (qiblaCompassEnabled) {
         window.removeEventListener("deviceorientation", handleDeviceOrientation);
@@ -3477,19 +3511,7 @@
           }
         }
 
-        phoneHeading = null;
-        qiblaCompassEnabled = true;
-        qiblaCompassToggle.textContent = "Turn off compass";
-        qiblaCompassToggle.setAttribute("aria-pressed", "true");
-        qiblaCompassStatus.textContent = "Waiting for compass signal… Keep the phone flat.";
-        window.addEventListener("deviceorientation", handleDeviceOrientation);
-        window.addEventListener("deviceorientationabsolute", handleDeviceOrientation);
-        qiblaCompassSignalTimer = setTimeout(() => {
-          if (qiblaCompassEnabled && !Number.isFinite(phoneHeading)) {
-            qiblaCompassStatus.textContent = "No compass signal. Check sensor permission and keep the phone flat.";
-          }
-          qiblaCompassSignalTimer = null;
-        }, 5000);
+        startQiblaCompass();
       } catch (error) {
         qiblaCompassStatus.textContent = "Could not access the phone compass. Check browser permissions.";
       }
@@ -4507,6 +4529,7 @@
       });
       installButton.addEventListener("click", installApp);
       qiblaCompassToggle.addEventListener("click", toggleQiblaCompass);
+      autoEnableQiblaCompass();
       loadAutomaticLocation();
       registerServiceWorker();
     }
