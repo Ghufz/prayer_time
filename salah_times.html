@@ -711,6 +711,20 @@
       line-height: 1.35;
     }
 
+    .qibla-compass-toggle {
+      width: fit-content;
+      min-height: 42px;
+      margin-top: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+    }
+
+    .qibla-compass-status {
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.35;
+    }
+
     .qibla-bearing {
       color: var(--ink);
       font-size: 1.75rem;
@@ -739,6 +753,16 @@
       position: absolute;
       font-size: 0.68rem;
       font-weight: 850;
+    }
+
+    .qibla-dial {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      transition: transform 120ms linear;
+      will-change: transform;
     }
 
     .qibla-north {
@@ -770,7 +794,7 @@
       height: 64px;
       transform: rotate(0deg);
       transform-origin: 50% 50%;
-      transition: transform 650ms ease;
+      transition: transform 220ms ease;
     }
 
     .qibla-arrow path {
@@ -2102,16 +2126,20 @@
         <strong>Qibla Direction</strong>
         <div class="qibla-bearing" id="qibla-bearing">--</div>
         <span id="qibla-line">Location is needed to show Qibla direction.</span>
+        <button id="qibla-compass-toggle" class="qibla-compass-toggle" type="button" aria-pressed="false">Use phone compass</button>
+        <span id="qibla-compass-status" class="qibla-compass-status" role="status">Turn on the compass to make the dial follow your phone.</span>
       </div>
       <div class="qibla-compass" aria-hidden="true">
-        <span class="qibla-north">N</span>
-        <span class="qibla-east">E</span>
-        <span class="qibla-south">S</span>
-        <span class="qibla-west">W</span>
-        <svg class="qibla-arrow" id="qibla-arrow" viewBox="0 0 100 100">
-          <path d="M50 7 66 56 50 47 34 56 50 7Z"></path>
-          <circle cx="50" cy="62" r="8" fill="#d9a441"></circle>
-        </svg>
+        <div class="qibla-dial" id="qibla-dial">
+          <span class="qibla-north">N</span>
+          <span class="qibla-east">E</span>
+          <span class="qibla-south">S</span>
+          <span class="qibla-west">W</span>
+          <svg class="qibla-arrow" id="qibla-arrow" viewBox="0 0 100 100">
+            <path d="M50 7 66 56 50 47 34 56 50 7Z"></path>
+            <circle cx="50" cy="62" r="8" fill="#d9a441"></circle>
+          </svg>
+        </div>
       </div>
     </section>
 
@@ -2295,6 +2323,9 @@
     const sunArcPath = document.querySelector("#sun-arc-path");
     const qiblaBearingLine = document.querySelector("#qibla-bearing");
     const qiblaLine = document.querySelector("#qibla-line");
+    const qiblaCompassToggle = document.querySelector("#qibla-compass-toggle");
+    const qiblaCompassStatus = document.querySelector("#qibla-compass-status");
+    const qiblaDial = document.querySelector("#qibla-dial");
     const qiblaArrow = document.querySelector("#qibla-arrow");
     const timesBody = document.querySelector("#times-body");
     const mobileTimesList = document.querySelector("#mobile-times-list");
@@ -2306,6 +2337,10 @@
     let sunPathRefreshTimer = null;
     let currentSalahCountdownTimer = null;
     let lastQiblaCoords = null;
+    let qiblaBearing = null;
+    let phoneHeading = null;
+    let qiblaCompassEnabled = false;
+    let qiblaCompassSignalTimer = null;
     let currentCityContext = null;
     let prayerAdjustments = {};
     let activeScheduleContext = null;
@@ -3373,16 +3408,105 @@
       return directions[Math.round(bearing / 22.5) % directions.length];
     }
 
+    function updateQiblaCompassDisplay() {
+      const heading = qiblaCompassEnabled && Number.isFinite(phoneHeading) ? phoneHeading : 0;
+      qiblaDial.style.transform = `rotate(${-heading}deg)`;
+      qiblaArrow.style.transform = `rotate(${qiblaBearing ?? 0}deg)`;
+    }
+
+    function handleDeviceOrientation(event) {
+      let heading = null;
+
+      if (Number.isFinite(event.webkitCompassHeading)) {
+        heading = event.webkitCompassHeading;
+      } else if (
+        Number.isFinite(event.alpha) &&
+        (event.absolute || event.type === "deviceorientationabsolute")
+      ) {
+        const screenAngle = Number(window.screen.orientation?.angle ?? window.orientation ?? 0);
+        heading = 360 - event.alpha + screenAngle;
+      }
+
+      if (!Number.isFinite(heading)) {
+        return;
+      }
+
+      phoneHeading = normalizeBearing(heading);
+      updateQiblaCompassDisplay();
+      qiblaCompassStatus.textContent = "Compass on · Turn until the arrow points to the top of the screen.";
+      if (qiblaCompassSignalTimer) {
+        clearTimeout(qiblaCompassSignalTimer);
+        qiblaCompassSignalTimer = null;
+      }
+    }
+
+    async function toggleQiblaCompass() {
+      if (qiblaCompassEnabled) {
+        window.removeEventListener("deviceorientation", handleDeviceOrientation);
+        window.removeEventListener("deviceorientationabsolute", handleDeviceOrientation);
+        qiblaCompassEnabled = false;
+        phoneHeading = null;
+        qiblaCompassToggle.textContent = "Use phone compass";
+        qiblaCompassToggle.setAttribute("aria-pressed", "false");
+        qiblaCompassStatus.textContent = "Compass off · The dial shows Qibla bearing from north.";
+        updateQiblaCompassDisplay();
+        if (qiblaCompassSignalTimer) {
+          clearTimeout(qiblaCompassSignalTimer);
+          qiblaCompassSignalTimer = null;
+        }
+        return;
+      }
+
+      if (!window.isSecureContext) {
+        qiblaCompassStatus.textContent = "Phone compass requires the app to be opened over HTTPS.";
+        return;
+      }
+
+      const OrientationEvent = window.DeviceOrientationEvent;
+      if (!OrientationEvent) {
+        qiblaCompassStatus.textContent = "This browser does not provide a phone compass sensor.";
+        return;
+      }
+
+      try {
+        if (typeof OrientationEvent.requestPermission === "function") {
+          const permission = await OrientationEvent.requestPermission(true);
+          if (permission !== "granted") {
+            qiblaCompassStatus.textContent = "Allow motion and orientation access to use the phone compass.";
+            return;
+          }
+        }
+
+        phoneHeading = null;
+        qiblaCompassEnabled = true;
+        qiblaCompassToggle.textContent = "Turn off compass";
+        qiblaCompassToggle.setAttribute("aria-pressed", "true");
+        qiblaCompassStatus.textContent = "Waiting for compass signal… Keep the phone flat.";
+        window.addEventListener("deviceorientation", handleDeviceOrientation);
+        window.addEventListener("deviceorientationabsolute", handleDeviceOrientation);
+        qiblaCompassSignalTimer = setTimeout(() => {
+          if (qiblaCompassEnabled && !Number.isFinite(phoneHeading)) {
+            qiblaCompassStatus.textContent = "No compass signal. Check sensor permission and keep the phone flat.";
+          }
+          qiblaCompassSignalTimer = null;
+        }, 5000);
+      } catch (error) {
+        qiblaCompassStatus.textContent = "Could not access the phone compass. Check browser permissions.";
+      }
+    }
+
     function renderQiblaDirection(coords) {
       const location = getValidCoords(coords);
       const bearing = calculateQiblaBearing(location);
       if (bearing === null) {
+        qiblaBearing = null;
         qiblaBearingLine.textContent = "--";
         qiblaLine.textContent = "Allow location access to show Qibla direction.";
-        qiblaArrow.style.transform = "rotate(0deg)";
+        updateQiblaCompassDisplay();
         return;
       }
 
+      qiblaBearing = bearing;
       const roundedBearing = Math.round(bearing);
       const direction = formatCompassDirection(bearing);
       const distanceKm = calculateDistanceKm(location, KAABA_COORDS);
@@ -3390,7 +3514,7 @@
       qiblaLine.textContent = distanceKm
         ? `Face ${roundedBearing}° from north toward the Kaaba. About ${Math.round(distanceKm).toLocaleString("en-IN")} km to Makkah.`
         : `Face ${roundedBearing}° from north toward the Kaaba.`;
-      qiblaArrow.style.transform = `rotate(${bearing}deg)`;
+      updateQiblaCompassDisplay();
     }
 
     function findUpcoming(payload) {
@@ -3994,7 +4118,8 @@
       setSunSkyMode("morning");
       qiblaBearingLine.textContent = "--";
       qiblaLine.textContent = "Location is needed to show Qibla direction.";
-      qiblaArrow.style.transform = "rotate(0deg)";
+      qiblaBearing = null;
+      updateQiblaCompassDisplay();
       setSunMarker(0);
       nextLine.textContent = "Loading...";
       remainingLine.textContent = "";
@@ -4016,7 +4141,8 @@
       setSunSkyMode("morning");
       qiblaBearingLine.textContent = "--";
       qiblaLine.textContent = "Location is needed to show Qibla direction.";
-      qiblaArrow.style.transform = "rotate(0deg)";
+      qiblaBearing = null;
+      updateQiblaCompassDisplay();
       setSunMarker(0);
       messageLine.textContent = error.message;
       messageLine.classList.add("error");
@@ -4380,6 +4506,7 @@
         settingsToggle.setAttribute("aria-expanded", String(isOpen));
       });
       installButton.addEventListener("click", installApp);
+      qiblaCompassToggle.addEventListener("click", toggleQiblaCompass);
       loadAutomaticLocation();
       registerServiceWorker();
     }
