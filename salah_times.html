@@ -3441,7 +3441,7 @@
       }
 
       const turnDirection = difference > 0 ? "right" : "left";
-      setQiblaCompassStatus(`Qibla is about ${Math.round(Math.abs(difference))}° to your ${turnDirection}. Turn slowly until the gold arrow points to the top edge.`);
+      setQiblaCompassStatus(`Turn slowly to your ${turnDirection}. The gold arrow points toward Qibla; stop when it points to the top edge.`);
     }
 
     function handleDeviceOrientation(event) {
